@@ -1,0 +1,14 @@
+{
+  "name": "tw-stock-list",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Daily bilingual Taiwan stock list (TWSE, TPEx, Emerging) with closing prices for Google Sheets and static API use.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/build.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
