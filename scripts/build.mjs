@@ -169,10 +169,25 @@ export function mergeSources({
     });
   }
 
+  // Preserve previously listed symbols that disappeared from live APIs as delisted (keeps historical names/prices intact).
+  for (const [code, prev] of prevByCode) {
+    if (!map.has(code) && isValidCode(code)) {
+      map.set(code, {
+        code,
+        zh: cleanText(prev.zh),
+        en: cleanText(prev.en),
+        market: "已下市",
+        type: prev.type || classifyType(code),
+        close: prev.close ? String(prev.close) : "",
+        priceDate: prev.priceDate ?? "",
+      });
+    }
+  }
+
   // Carry forward previous closing price when today had no trades;
   // for ESB symbols with no trades and no previous snapshot, fall back to PreviousAveragePrice with empty priceDate.
   for (const [code, row] of map) {
-    if (!row.close) {
+    if (!row.close && row.market !== "已下市") {
       const prev = prevByCode.get(code);
       if (prev?.close) {
         row.close = String(prev.close);
@@ -182,10 +197,28 @@ export function mergeSources({
         row.priceDate = "";
       }
     }
-    const custom = overrides[code];
-    if (custom) {
+  }
+
+  // Apply manual overrides (also supports adding historical delisted symbols not present in live APIs).
+  for (const [rawCode, custom] of Object.entries(overrides)) {
+    const code = cleanText(rawCode).toUpperCase();
+    if (!isValidCode(code) || !custom || typeof custom !== "object") continue;
+    let row = map.get(code);
+    if (!row && custom.zh && custom.market) {
+      row = {
+        code,
+        zh: cleanText(custom.zh),
+        en: cleanText(custom.en),
+        market: cleanText(custom.market),
+        type: cleanText(custom.type) || classifyType(code),
+        close: parsePrice(custom.close),
+        priceDate: normalizeDate(custom.priceDate),
+      };
+      map.set(code, row);
+    } else if (row) {
       if (custom.zh) row.zh = cleanText(custom.zh);
       if (custom.en) row.en = cleanText(custom.en);
+      if (custom.type) row.type = cleanText(custom.type);
     }
   }
 

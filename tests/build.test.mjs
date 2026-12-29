@@ -157,6 +157,38 @@ test("mergeSources merges TWSE, TPEx, ESB, carries forward missing prices, and a
   assert.equal(parsed.items.length, rows.length);
 });
 
+test("mergeSources preserves newly delisted symbols from previous snapshot and historical delisted overrides", () => {
+  const { rows } = mergeSources({
+    twseQuotes: [{ Code: "2330", Name: "台積電", ClosingPrice: "1080", Date: "1151228" }],
+    previous: [
+      { code: "2330", zh: "台積電", en: "TSMC", market: "上市", type: "股票", close: "1070", priceDate: "2026-12-25" },
+      { code: "9998", zh: "舊上市", en: "OLD", market: "上市", type: "股票", close: "25.5", priceDate: "2026-12-25" },
+    ],
+    overrides: {
+      "2888": { zh: "新光金", en: "SKFH", market: "已下市" },
+    },
+  });
+  const byCode = new Map(rows.map((r) => [r.code, r]));
+  assert.deepEqual(byCode.get("9998"), {
+    code: "9998",
+    zh: "舊上市",
+    en: "OLD",
+    market: "已下市",
+    type: "股票",
+    close: "25.5",
+    priceDate: "2026-12-25",
+  });
+  assert.deepEqual(byCode.get("2888"), {
+    code: "2888",
+    zh: "新光金",
+    en: "SKFH",
+    market: "已下市",
+    type: "股票",
+    close: "",
+    priceDate: "",
+  });
+});
+
 test("mergeSources throws on unparseable date when a fresh price is present", () => {
   assert.throws(
     () =>

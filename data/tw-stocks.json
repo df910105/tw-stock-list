@@ -1,6 +1,6 @@
 {
   "updated": "2026-12-28",
-  "count": 2810,
+  "count": 2811,
   "items": [
     {
       "code": "00400A",
@@ -8848,6 +8848,15 @@
       "type": "特別股",
       "close": "19.3",
       "priceDate": "2026-12-28"
+    },
+    {
+      "code": "2888",
+      "zh": "新光金",
+      "en": "SKFH",
+      "market": "已下市",
+      "type": "股票",
+      "close": "",
+      "priceDate": ""
     },
     {
       "code": "2889",
