@@ -6,7 +6,7 @@
   "description": "Daily bilingual Taiwan stock list (TWSE, TPEx, Emerging) with closing prices for Google Sheets and static API use.",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node --test tests/build.test.mjs"
+    "test": "node --test tests/build.test.mjs tests/apply-issue.test.mjs"
   },
   "engines": {
     "node": ">=20"

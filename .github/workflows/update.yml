@@ -5,6 +5,10 @@ on:
     # Mon-Fri 17:15 UTC+8 (after ESB 16:30 update) and 20:30 UTC+8 retry
     - cron: "15 9 * * 1-5"
     - cron: "30 12 * * 1-5"
+  push:
+    branches: [main]
+    paths:
+      - "overrides.json"
   workflow_dispatch:
 
 permissions:

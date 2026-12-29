@@ -67,10 +67,15 @@
 - 請將「股價日期」欄（方式一為 `F` 欄、方式二為 `G` 欄）格式設為**日期**（`yyyy-mm-dd`），否則 Google Sheets 可能顯示為數字序號。
 - `A` 欄代號一律為純文字（保留 `0050`、`006208` 等開頭 `0`）。若交易紀錄的代號欄存成數字，查表時請改用 `TO_TEXT(...)` 或將該欄設為純文字格式。
 
+## 補充已下市股票或 ETF 英文名稱
+
+- 點擊 GitHub 的 **Issues → New issue → 補充已下市股票或名稱**，填入代號、名稱與 `https://` 來源證明網址。
+- 腳本驗證格式通過後會自動建立 Pull Request，維護者確認來源並合併後即會自動重建 CSV／JSON。
+
 ## 本機執行與測試
 
 ```bash
-node --test tests/build.test.mjs
+node --test tests/*.test.mjs
 node scripts/build.mjs
 ```
 
@@ -145,9 +150,14 @@ Notes:
 - Format the `股價日期` column (`F` in Option 1, `G` in Option 2) as **Date** (`yyyy-mm-dd`), otherwise Google Sheets may display it as a serial number.
 - Column A is always text (so `0050` and `006208` keep their leading zeros). If your transaction sheet stores numeric codes like `2330` as numbers, wrap the lookup key in `TO_TEXT(...)` or format the code column as Plain Text.
 
+### Contributing Overrides
+
+- Open **Issues → New issue → Add delisted stock or name override** and provide the stock code, name, and an `https://` source URL.
+- Once format checks pass, GitHub Actions automatically opens a Pull Request updating `overrides.json`. Merging it triggers an automatic rebuild of `data/`.
+
 ### Local Development
 
 ```bash
-node --test tests/build.test.mjs
+node --test tests/*.test.mjs
 node scripts/build.mjs
 ```

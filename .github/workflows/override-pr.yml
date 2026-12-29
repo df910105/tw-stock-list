@@ -1,0 +1,70 @@
+name: Create PR from override issue
+
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  override-pr:
+    if: contains(github.event.issue.labels.*.name, 'override-request')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate issue and update overrides.json
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          RESULT_PATH: /tmp/override-result.json
+        run: node scripts/apply-issue.mjs
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Comment validation errors or open PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          OK=$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/override-result.json','utf8')).ok)")
+          if [ "$OK" != "true" ]; then
+            node -e "
+              const r = JSON.parse(require('fs').readFileSync('/tmp/override-result.json','utf8'));
+              require('fs').writeFileSync('/tmp/comment.md', 'Format check failed. Please edit this issue to fix:\\n\\n' + r.errors.map(e => '- ' + e).join('\\n'));
+            "
+            gh issue comment "$ISSUE_NUMBER" --body-file /tmp/comment.md
+            exit 0
+          fi
+
+          if [ -z "$(git status --porcelain overrides.json)" ]; then
+            gh issue comment "$ISSUE_NUMBER" --body "No changes needed: overrides.json already contains this exact entry."
+            exit 0
+          fi
+
+          BRANCH="override/issue-${ISSUE_NUMBER}"
+          TITLE=$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/override-result.json','utf8')).title)")
+          node -e "require('fs').writeFileSync('/tmp/pr-body.md', JSON.parse(require('fs').readFileSync('/tmp/override-result.json','utf8')).body)"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add overrides.json
+          git commit -m "$TITLE"
+          git push -f origin "$BRANCH"
+
+          EXISTING=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$EXISTING" ]; then
+            gh pr edit "$EXISTING" --title "$TITLE" --body-file /tmp/pr-body.md
+            gh issue comment "$ISSUE_NUMBER" --body "Updated existing PR #${EXISTING} after issue edit."
+          else
+            PR_URL=$(gh pr create --base main --head "$BRANCH" --title "$TITLE" --body-file /tmp/pr-body.md)
+            gh issue comment "$ISSUE_NUMBER" --body "Format check passed! Opened PR for maintainer review: ${PR_URL}"
+          fi

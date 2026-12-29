@@ -1,0 +1,51 @@
+name: 補充已下市股票或名稱 (Add delisted stock or name override)
+description: 透過表單提交已下市股票或 ETF 英文名稱，格式驗證通過後將自動建立 Pull Request 供維護者審核。
+title: "[Override] "
+labels: ["override-request"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        填寫完成送出後，自動化腳本會檢查格式並自動開啟 Pull Request，經維護者核對來源網址並合併後即會更新清單。
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 類型 (Request type)
+      options:
+        - 已下市股票 (Delisted)
+        - 補充中英文名稱 (Name override)
+    validations:
+      required: true
+
+  - type: input
+    id: code
+    attributes:
+      label: 股票代號 (Stock code)
+      description: 4–6 碼數字或大寫英數（不含權證），例如 2888、0050、00679B
+      placeholder: "2888"
+    validations:
+      required: true
+
+  - type: input
+    id: zh
+    attributes:
+      label: 中文名稱 (Chinese name)
+      description: 若為「已下市股票」必填；若僅補 ETF 英文名可留白
+      placeholder: "新光金"
+
+  - type: input
+    id: en
+    attributes:
+      label: 英文名稱 (English name)
+      description: 選填；若僅補中文名可留白
+      placeholder: "SKFH"
+
+  - type: input
+    id: source
+    attributes:
+      label: 來源證明網址 (Source URL)
+      description: 請提供可查證的 https:// 連結（例如證交所、櫃買中心或公開資訊觀測站公告）
+      placeholder: "https://www.twse.com.tw/..."
+    validations:
+      required: true
