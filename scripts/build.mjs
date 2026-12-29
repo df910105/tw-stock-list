@@ -54,6 +54,16 @@ export function isValidCode(code) {
   return /^[0-9A-Z]{4,6}$/.test(code) && !isWarrant(code);
 }
 
+// Classify security type from official TWSE/TPEx code conventions.
+export function classifyType(code) {
+  if (/^00/.test(code)) return "ETF";
+  if (/^02/.test(code)) return "ETN";
+  if (/^01\d{3}T$/.test(code)) return "REITs";
+  if (/^91\d{4}$/.test(code)) return "TDR";
+  if (/^[1-9]\d{3}[A-Z]$/.test(code)) return "特別股";
+  return "股票";
+}
+
 // RFC 4180 CSV cell escaping.
 export function csvCell(value) {
   const text = value === null || value === undefined ? "" : String(value);
@@ -84,6 +94,7 @@ export function mergeSources({
       zh: "",
       en: "",
       market: "",
+      type: classifyType(cleanCode),
       close: "",
       priceDate: "",
     };
@@ -191,10 +202,10 @@ export function latestPriceDate(rows) {
 }
 
 export function formatCsv(rows) {
-  const header = ["code", "zh_name", "en_name", "market", "close", "price_date"];
+  const header = ["code", "zh_name", "en_name", "market", "close", "price_date", "type"];
   const lines = [header.join(",")];
   for (const row of rows) {
-    lines.push([row.code, row.zh, row.en, row.market, row.close, row.priceDate].map(csvCell).join(","));
+    lines.push([row.code, row.zh, row.en, row.market, row.close, row.priceDate, row.type].map(csvCell).join(","));
   }
   return `${lines.join("\n")}\n`;
 }
@@ -205,13 +216,17 @@ export function formatCsv(rows) {
 // - Row 3+: every code prefixed with "T" so IMPORTDATA never strips leading zeros (e.g. 006208 -> 6208)
 export function formatSheetsCsv(rows) {
   const updated = latestPriceDate(rows);
-  const banner = [updated ? `股票代號連動區 更新: ${updated}` : "股票代號連動區", "", "", "", "", ""];
-  const header = ["代號", "名稱", "英文名稱", "市場", "收盤價", "股價日期"];
+  const banner = [updated ? `股票代號連動區 更新: ${updated}` : "股票代號連動區", "", "", "", "", "", ""];
+  const header = ["代號", "名稱", "英文名稱", "市場", "收盤價", "股價日期", "類型"];
   const lines = [banner.map(csvCell).join(","), header.map(csvCell).join(",")];
   for (const row of rows) {
-    lines.push([`T${row.code}`, row.zh, row.en, row.market, row.close, row.priceDate].map(csvCell).join(","));
+    lines.push([`T${row.code}`, row.zh, row.en, row.market, row.close, row.priceDate, row.type].map(csvCell).join(","));
   }
   return `${lines.join("\n")}\n`;
+}
+
+export function formatJson(rows) {
+  return `${JSON.stringify({ updated: latestPriceDate(rows), count: rows.length, items: rows }, null, 2)}\n`;
 }
 
 export function validateData(
@@ -267,7 +282,8 @@ export async function run(rootDir) {
   const sheetsCsvPath = path.join(dataDir, "tw-stocks-sheets.csv");
   const overridesPath = path.join(rootDir, "overrides.json");
 
-  const previous = fs.existsSync(jsonPath) ? JSON.parse(fs.readFileSync(jsonPath, "utf8")) : [];
+  const prevRaw = fs.existsSync(jsonPath) ? JSON.parse(fs.readFileSync(jsonPath, "utf8")) : [];
+  const previous = Array.isArray(prevRaw) ? prevRaw : Array.isArray(prevRaw?.items) ? prevRaw.items : [];
   const overrides = fs.existsSync(overridesPath) ? JSON.parse(fs.readFileSync(overridesPath, "utf8")) : {};
 
   const [twseInfo, twseQuotes, tpexInfo, tpexQuotes, esbInfo, esbQuotes] = await Promise.all([
@@ -293,7 +309,7 @@ export async function run(rootDir) {
   validateData(rows, freshPricedByMarket, previous);
 
   fs.mkdirSync(dataDir, { recursive: true });
-  fs.writeFileSync(jsonPath, `${JSON.stringify(rows, null, 2)}\n`, "utf8");
+  fs.writeFileSync(jsonPath, formatJson(rows), "utf8");
   fs.writeFileSync(csvPath, formatCsv(rows), "utf8");
   fs.writeFileSync(sheetsCsvPath, formatSheetsCsv(rows), "utf8");
 

@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  classifyType,
   cleanText,
   csvCell,
   formatCsv,
+  formatJson,
   formatSheetsCsv,
   isWarrant,
   mergeSources,
@@ -43,6 +45,17 @@ test("isWarrant filters TWSE and TPEx 6-char warrants but keeps ETFs and TDRs", 
   assert.equal(isWarrant("020000"), false);
   assert.equal(isWarrant("910322"), false);
   assert.equal(isWarrant("2881A"), false);
+});
+
+test("classifyType distinguishes stocks, ETFs, ETNs, REITs, TDRs, and preferred shares", () => {
+  assert.equal(classifyType("2330"), "股票");
+  assert.equal(classifyType("0050"), "ETF");
+  assert.equal(classifyType("00679B"), "ETF");
+  assert.equal(classifyType("00400A"), "ETF");
+  assert.equal(classifyType("020000"), "ETN");
+  assert.equal(classifyType("01001T"), "REITs");
+  assert.equal(classifyType("910322"), "TDR");
+  assert.equal(classifyType("2881A"), "特別股");
 });
 
 test("csvCell quotes commas and double quotes per RFC 4180", () => {
@@ -98,6 +111,7 @@ test("mergeSources merges TWSE, TPEx, ESB, carries forward missing prices, and a
     zh: "富邦台50",
     en: "Fubon FTSE TWSE Taiwan 50 ETF",
     market: "上市",
+    type: "ETF",
     close: "112.5",
     priceDate: "2026-12-28",
   });
@@ -125,15 +139,21 @@ test("mergeSources merges TWSE, TPEx, ESB, carries forward missing prices, and a
 
   // Standard CSV properly quotes commas
   const csv = formatCsv(rows);
-  assert.match(csv, /6208,日揚,"Hightech, Inc.",上市,,/);
+  assert.match(csv, /6208,日揚,"Hightech, Inc.",上市,,,股票/);
 
   // Sheets CSV prefixes codes with T and includes update banner
   const sheetsCsv = formatSheetsCsv(rows);
   const lines = sheetsCsv.trim().split("\n");
-  assert.equal(lines[0], "股票代號連動區 更新: 2026-12-28,,,,,");
-  assert.equal(lines[1], "代號,名稱,英文名稱,市場,收盤價,股價日期");
+  assert.equal(lines[0], "股票代號連動區 更新: 2026-12-28,,,,,,");
+  assert.equal(lines[1], "代號,名稱,英文名稱,市場,收盤價,股價日期,類型");
   assert.ok(lines.some((line) => line.startsWith("T006208,富邦台50,")));
   assert.ok(lines.some((line) => line.startsWith("T6208,日揚,")));
+
+  // JSON includes updated, count, and items
+  const parsed = JSON.parse(formatJson(rows));
+  assert.equal(parsed.updated, "2026-12-28");
+  assert.equal(parsed.count, rows.length);
+  assert.equal(parsed.items.length, rows.length);
 });
 
 test("mergeSources throws on unparseable date when a fresh price is present", () => {
