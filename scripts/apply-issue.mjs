@@ -12,7 +12,23 @@ const FIELD_MAP = {
 };
 
 const FORMULA_PREFIX = /^[=+\-@\t\r]/;
-const CONTROL_CHARS = /[\u0000-\u001F\u007F]/;
+const CONTROL_OR_BIDI = /[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/;
+const HAS_URL = /(?:https?:\/\/|www\.)/i;
+const ALLOWED_SOURCE_DOMAINS = ["twse.com.tw", "tpex.org.tw", "tdcc.com.tw", "sitca.org.tw", "gov.tw"];
+const ACTIVE_MARKETS = new Set(["上市", "上櫃", "興櫃"]);
+
+export function isAllowedSourceUrl(rawUrl) {
+  let parsed = null;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:") return null;
+  const host = parsed.hostname.toLowerCase();
+  const allowed = ALLOWED_SOURCE_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
+  return allowed ? parsed.href : null;
+}
 
 // Parse GitHub Issue Form markdown ("### Label\n\nValue") into a plain object.
 export function parseIssueBody(body) {
@@ -32,7 +48,7 @@ export function parseIssueBody(body) {
   return result;
 }
 
-export function validateOverrideRequest(req) {
+export function validateOverrideRequest(req, { activeStocks = new Map(), existingOverrides = {} } = {}) {
   const errors = [];
   const code = cleanText(req.code).toUpperCase();
   const zh = cleanText(req.zh);
@@ -43,11 +59,11 @@ export function validateOverrideRequest(req) {
   const isDelisted = kind.includes("已下市") || kind.toLowerCase().includes("delisted");
   const isNameOnly = kind.includes("補充中英文名稱") || kind.toLowerCase().includes("name override");
   if (!isDelisted && !isNameOnly) {
-    errors.push("Invalid request type. Please use the dropdown in the issue form.");
+    errors.push("Invalid request type. Please select an option from the dropdown.");
   }
 
   if (!isValidCode(code)) {
-    errors.push(`Invalid stock code "${code}". Must be 4–6 alphanumeric characters and not a warrant.`);
+    errors.push("Invalid stock code. Must be 4–6 alphanumeric characters and not a warrant.");
   }
 
   for (const [label, value, maxLen] of [
@@ -56,40 +72,62 @@ export function validateOverrideRequest(req) {
   ]) {
     if (!value) continue;
     if (value.length > maxLen) errors.push(`${label} is too long (max ${maxLen} characters).`);
-    if (CONTROL_CHARS.test(value) || value.includes("\n")) errors.push(`${label} must be a single line without control characters.`);
+    if (CONTROL_OR_BIDI.test(value) || value.includes("\n")) {
+      errors.push(`${label} must be a single line without control or invisible characters.`);
+    }
     if (FORMULA_PREFIX.test(value)) errors.push(`${label} must not start with =, +, -, or @.`);
+    if (HAS_URL.test(value)) errors.push(`${label} must not contain a URL.`);
+    if (value.includes("`")) errors.push(`${label} must not contain backticks.`);
   }
 
-  if (isDelisted && !zh) {
-    errors.push("Chinese name is required for a delisted stock.");
-  }
-  if (isNameOnly && !zh && !en) {
-    errors.push("Provide at least a Chinese name or an English name.");
+  const verifiedSource = isAllowedSourceUrl(source);
+  if (!verifiedSource) {
+    errors.push("Source URL must be an https:// link on an official domain (twse.com.tw, tpex.org.tw, tdcc.com.tw, sitca.org.tw, or gov.tw).");
   }
 
-  let parsedUrl = null;
-  try {
-    parsedUrl = new URL(source);
-  } catch {
-    // Handled below
+  if (code && existingOverrides[code]) {
+    errors.push("An override for this stock code already exists and cannot be overwritten via issue form.");
   }
-  if (!parsedUrl || parsedUrl.protocol !== "https:" || !parsedUrl.hostname.includes(".")) {
-    errors.push("Source URL must be a valid https:// link.");
+
+  const active = code ? activeStocks.get(code) : null;
+  if (active && ACTIVE_MARKETS.has(active.market)) {
+    if (isDelisted) {
+      errors.push("This stock code is currently active in official market data and cannot be marked delisted.");
+    }
+    if (zh) {
+      errors.push("Chinese name of an active stock comes from official market data and cannot be changed via issue form.");
+    }
+    if (!en) {
+      errors.push("For an active stock, please provide an English name to fill in.");
+    } else if (active.en) {
+      errors.push("This active stock already has an English name in official market data.");
+    }
+  } else {
+    if (isNameOnly) {
+      errors.push("This stock code is not in active market data; choose the delisted stock option instead.");
+    }
+    if (isDelisted && !zh) {
+      errors.push("Chinese name is required for a delisted stock.");
+    }
   }
 
   if (errors.length) return { ok: false, errors };
 
   const entry = {};
-  if (zh) entry.zh = zh;
-  if (en) entry.en = en;
-  if (isDelisted) entry.market = "已下市";
+  if (active && ACTIVE_MARKETS.has(active.market)) {
+    entry.en = en;
+  } else {
+    entry.zh = zh;
+    if (en) entry.en = en;
+    entry.market = "已下市";
+  }
 
-  return { ok: true, code, entry, isDelisted, source: parsedUrl.href };
+  return { ok: true, code, entry, isDelisted: !active, source: verifiedSource };
 }
 
 export function applyOverride(overrides, code, entry) {
   const next = { ...overrides };
-  next[code] = { ...(next[code] ?? {}), ...entry };
+  next[code] = { ...entry };
   const sorted = {};
   for (const key of Object.keys(next).sort()) sorted[key] = next[key];
   return sorted;
@@ -98,10 +136,16 @@ export function applyOverride(overrides, code, entry) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const overridesPath = path.join(rootDir, "overrides.json");
+  const stocksPath = path.join(rootDir, "data", "tw-stocks.json");
   const resultPath = process.env.RESULT_PATH || path.join(rootDir, ".override-result.json");
 
+  const existingOverrides = fs.existsSync(overridesPath) ? JSON.parse(fs.readFileSync(overridesPath, "utf8")) : {};
+  const stocksRaw = fs.existsSync(stocksPath) ? JSON.parse(fs.readFileSync(stocksPath, "utf8")) : [];
+  const stockItems = Array.isArray(stocksRaw) ? stocksRaw : Array.isArray(stocksRaw?.items) ? stocksRaw.items : [];
+  const activeStocks = new Map(stockItems.map((row) => [cleanText(row.code).toUpperCase(), row]));
+
   const parsed = parseIssueBody(process.env.ISSUE_BODY ?? "");
-  const validation = validateOverrideRequest(parsed);
+  const validation = validateOverrideRequest(parsed, { activeStocks, existingOverrides });
 
   if (!validation.ok) {
     fs.writeFileSync(resultPath, JSON.stringify({ ok: false, errors: validation.errors }, null, 2), "utf8");
@@ -109,23 +153,23 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     process.exit(0);
   }
 
-  const current = fs.existsSync(overridesPath) ? JSON.parse(fs.readFileSync(overridesPath, "utf8")) : {};
-  const updated = applyOverride(current, validation.code, validation.entry);
+  const updated = applyOverride(existingOverrides, validation.code, validation.entry);
   fs.writeFileSync(overridesPath, `${JSON.stringify(updated, null, 2)}\n`, "utf8");
 
-  const action = validation.isDelisted ? "add delisted stock" : "update name override";
+  const action = validation.isDelisted ? "add delisted stock" : "fill English name";
   const issueNum = cleanText(process.env.ISSUE_NUMBER);
   const title = `chore(overrides): ${action} ${validation.code}`;
+  // Wrap user-supplied fields in inline code so @mentions, links, and images cannot render.
   const prBody = [
     issueNum ? `Closes #${issueNum}` : "",
     "",
     `- **Code**: \`${validation.code}\``,
-    validation.entry.zh ? `- **Chinese name**: ${validation.entry.zh}` : "",
-    validation.entry.en ? `- **English name**: ${validation.entry.en}` : "",
-    validation.entry.market ? `- **Market**: ${validation.entry.market}` : "",
-    `- **Source**: ${validation.source}`,
+    validation.entry.zh ? `- **Chinese name**: \`${validation.entry.zh}\`` : "",
+    validation.entry.en ? `- **English name**: \`${validation.entry.en}\`` : "",
+    validation.entry.market ? `- **Market**: \`${validation.entry.market}\`` : "",
+    `- **Source**: \`${validation.source}\``,
     "",
-    "Please verify the source link above before merging.",
+    "Please verify the source URL above before merging.",
   ]
     .filter((line, i, arr) => line !== "" || (i > 0 && arr[i - 1] !== ""))
     .join("\n");

@@ -4,15 +4,20 @@ on:
   issues:
     types: [opened, edited]
 
-permissions:
-  contents: write
-  pull-requests: write
-  issues: write
+permissions: {}
+
+concurrency:
+  group: override-issue-${{ github.event.issue.number }}
+  cancel-in-progress: true
 
 jobs:
   override-pr:
     if: contains(github.event.issue.labels.*.name, 'override-request')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -45,7 +50,7 @@ jobs:
           fi
 
           if [ -z "$(git status --porcelain overrides.json)" ]; then
-            gh issue comment "$ISSUE_NUMBER" --body "No changes needed: overrides.json already contains this exact entry."
+            gh issue comment "$ISSUE_NUMBER" --body "No changes needed: overrides.json already contains this entry."
             exit 0
           fi
 
