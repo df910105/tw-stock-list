@@ -60,7 +60,7 @@ export function classifyType(code) {
   if (/^02/.test(code)) return "ETN";
   if (/^01\d{3}T$/.test(code)) return "REITs";
   if (/^91\d{4}$/.test(code)) return "TDR";
-  if (/^[1-9]\d{3}[A-Z]$/.test(code)) return "特別股";
+  if (/^[1-9]\d{3}[A-Z]\d?$/.test(code)) return "特別股";
   return "股票";
 }
 

@@ -56,6 +56,7 @@ test("classifyType distinguishes stocks, ETFs, ETNs, REITs, TDRs, and preferred 
   assert.equal(classifyType("01001T"), "REITs");
   assert.equal(classifyType("910322"), "TDR");
   assert.equal(classifyType("2881A"), "特別股");
+  assert.equal(classifyType("2887Z1"), "特別股");
 });
 
 test("csvCell quotes commas and double quotes per RFC 4180", () => {
