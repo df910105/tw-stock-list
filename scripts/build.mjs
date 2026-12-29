@@ -262,17 +262,28 @@ export function validateData(
   }
 }
 
-async function fetchJson(name, url) {
-  const response = await fetch(url, {
-    headers: { Accept: "application/json", "User-Agent": "tw-stock-list/1.0" },
-    signal: AbortSignal.timeout(30000),
-  });
-  if (!response.ok) throw new Error(`${name} failed: HTTP ${response.status} (${url})`);
-  const data = await response.json();
-  if (!Array.isArray(data) || data.length === 0) {
-    throw new Error(`${name} returned empty or non-array data (${url})`);
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+async function fetchJson(name, url, attempts = 3) {
+  let lastError;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      const response = await fetch(url, {
+        headers: { Accept: "application/json", "User-Agent": "tw-stock-list/1.0" },
+        signal: AbortSignal.timeout(30000),
+      });
+      if (!response.ok) throw new Error(`${name} failed: HTTP ${response.status} (${url})`);
+      const data = await response.json();
+      if (!Array.isArray(data) || data.length === 0) {
+        throw new Error(`${name} returned empty or non-array data (${url})`);
+      }
+      return data;
+    } catch (error) {
+      lastError = error;
+      if (attempt < attempts) await sleep(attempt * 2000);
+    }
   }
-  return data;
+  throw lastError;
 }
 
 export async function run(rootDir) {
@@ -286,14 +297,18 @@ export async function run(rootDir) {
   const previous = Array.isArray(prevRaw) ? prevRaw : Array.isArray(prevRaw?.items) ? prevRaw.items : [];
   const overrides = fs.existsSync(overridesPath) ? JSON.parse(fs.readFileSync(overridesPath, "utf8")) : {};
 
-  const [twseInfo, twseQuotes, tpexInfo, tpexQuotes, esbInfo, esbQuotes] = await Promise.all([
-    fetchJson("twseInfo", SOURCES.twseInfo),
-    fetchJson("twseQuotes", SOURCES.twseQuotes),
-    fetchJson("tpexInfo", SOURCES.tpexInfo),
-    fetchJson("tpexQuotes", SOURCES.tpexQuotes),
-    fetchJson("esbInfo", SOURCES.esbInfo),
-    fetchJson("esbQuotes", SOURCES.esbQuotes),
-  ]);
+  // Fetch sequentially per host with a short pause so TPEx/TWSE edges do not drop concurrent handshakes (HTTP 525).
+  const twseInfo = await fetchJson("twseInfo", SOURCES.twseInfo);
+  await sleep(300);
+  const twseQuotes = await fetchJson("twseQuotes", SOURCES.twseQuotes);
+  await sleep(300);
+  const tpexInfo = await fetchJson("tpexInfo", SOURCES.tpexInfo);
+  await sleep(300);
+  const tpexQuotes = await fetchJson("tpexQuotes", SOURCES.tpexQuotes);
+  await sleep(300);
+  const esbInfo = await fetchJson("esbInfo", SOURCES.esbInfo);
+  await sleep(300);
+  const esbQuotes = await fetchJson("esbQuotes", SOURCES.esbQuotes);
 
   const { rows, freshPricedByMarket } = mergeSources({
     twseInfo,
