@@ -18,6 +18,7 @@ const ALLOWED_SOURCE_DOMAINS = ["twse.com.tw", "tpex.org.tw", "tdcc.com.tw", "si
 const ACTIVE_MARKETS = new Set(["上市", "上櫃", "興櫃"]);
 
 export function isAllowedSourceUrl(rawUrl) {
+  if (typeof rawUrl !== "string" || /[`\s\u0000-\u001F\u007F]/.test(rawUrl)) return null;
   let parsed = null;
   try {
     parsed = new URL(rawUrl);
@@ -26,6 +27,7 @@ export function isAllowedSourceUrl(rawUrl) {
   }
   if (parsed.protocol !== "https:") return null;
   if (parsed.username || parsed.password || parsed.port) return null;
+  if (parsed.href.includes("`")) return null;
   const host = parsed.hostname.toLowerCase();
   const allowed = ALLOWED_SOURCE_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
   return allowed ? parsed.href : null;
@@ -87,22 +89,22 @@ export function validateOverrideRequest(req, { activeStocks = new Map(), existin
     errors.push("An override for this stock code already exists and cannot be overwritten via issue form.");
   }
 
-  const active = code ? activeStocks.get(code) : null;
-  if (active && ACTIVE_MARKETS.has(active.market)) {
+  const existing = code ? activeStocks.get(code) : null;
+  if (existing && (ACTIVE_MARKETS.has(existing.market) || existing.zh)) {
     if (isDelisted) {
-      errors.push("This stock code is currently active in official market data and cannot be marked delisted.");
+      errors.push("This stock code already exists in market data and cannot be re-added as delisted.");
     }
     if (zh) {
-      errors.push("Chinese name of an active stock comes from official market data and cannot be changed via issue form.");
+      errors.push("Chinese name of an existing stock comes from official data and cannot be changed via issue form.");
     }
     if (!en) {
-      errors.push("For an active stock, please provide an English name to fill in.");
-    } else if (active.en) {
-      errors.push("This active stock already has an English name in official market data.");
+      errors.push("For an existing stock, please provide an English name to fill in.");
+    } else if (existing.en) {
+      errors.push("This stock already has an English name in official data.");
     }
   } else {
     if (isNameOnly) {
-      errors.push("This stock code is not in active market data; choose the delisted stock option instead.");
+      errors.push("This stock code is not in existing market data; choose the delisted stock option instead.");
     }
     if (isDelisted && !zh) {
       errors.push("Chinese name is required for a delisted stock.");
@@ -112,7 +114,7 @@ export function validateOverrideRequest(req, { activeStocks = new Map(), existin
   if (errors.length) return { ok: false, errors };
 
   const entry = {};
-  if (active && ACTIVE_MARKETS.has(active.market)) {
+  if (existing && (ACTIVE_MARKETS.has(existing.market) || existing.zh)) {
     entry.en = en;
   } else {
     entry.zh = zh;
@@ -120,7 +122,7 @@ export function validateOverrideRequest(req, { activeStocks = new Map(), existin
     entry.market = "已下市";
   }
 
-  return { ok: true, code, entry, isDelisted: !active, source: verifiedSource };
+  return { ok: true, code, entry, isDelisted: !existing, source: verifiedSource };
 }
 
 export function applyOverride(overrides, code, entry) {

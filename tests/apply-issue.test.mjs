@@ -26,6 +26,7 @@ https://www.twse.com.tw/zh/announcement/public.html
 const activeStocks = new Map([
   ["00919", { code: "00919", zh: "群益台灣精選高息", en: "", market: "上市" }],
   ["2330", { code: "2330", zh: "台積電", en: "TSMC", market: "上市" }],
+  ["9998", { code: "9998", zh: "自動保留舊股", en: "", market: "已下市" }],
 ]);
 
 const existingOverrides = {
@@ -56,6 +57,7 @@ test("isAllowedSourceUrl checks hostname strictly and rejects spoofing or http",
   assert.equal(isAllowedSourceUrl("https://user:pass@www.twse.com.tw/"), null);
   assert.equal(isAllowedSourceUrl("https://www.twse.com.tw:8443/"), null);
   assert.equal(isAllowedSourceUrl("https://twse.com.tw.evil.example/a"), null);
+  assert.equal(isAllowedSourceUrl("https://www.twse.com.tw/?a=`@someone"), null);
 });
 
 test("validateOverrideRequest accepts valid delisted stock and blank-en active ETF", () => {
@@ -111,6 +113,22 @@ test("validateOverrideRequest protects active stocks and existing overrides", ()
       { activeStocks, existingOverrides },
     ).ok,
     false,
+  );
+
+  // Cannot rename an auto-retained delisted stock already in tw-stocks.json, only fill blank en
+  assert.equal(
+    validateOverrideRequest(
+      { kind: "已下市股票 (Delisted)", code: "9998", zh: "被改名", en: "", source: "https://www.twse.com.tw/" },
+      { activeStocks, existingOverrides },
+    ).ok,
+    false,
+  );
+  assert.equal(
+    validateOverrideRequest(
+      { kind: "補充中英文名稱 (Name override)", code: "9998", zh: "", en: "Auto Retained Corp", source: "https://www.twse.com.tw/" },
+      { activeStocks, existingOverrides },
+    ).ok,
+    true,
   );
 });
 
