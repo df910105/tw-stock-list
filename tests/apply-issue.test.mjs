@@ -53,6 +53,9 @@ test("isAllowedSourceUrl checks hostname strictly and rejects spoofing or http",
   assert.equal(isAllowedSourceUrl("http://www.twse.com.tw/"), null);
   assert.equal(isAllowedSourceUrl("https://evil.com/www.twse.com.tw"), null);
   assert.equal(isAllowedSourceUrl("https://faketwse.com.tw/"), null);
+  assert.equal(isAllowedSourceUrl("https://user:pass@www.twse.com.tw/"), null);
+  assert.equal(isAllowedSourceUrl("https://www.twse.com.tw:8443/"), null);
+  assert.equal(isAllowedSourceUrl("https://twse.com.tw.evil.example/a"), null);
 });
 
 test("validateOverrideRequest accepts valid delisted stock and blank-en active ETF", () => {
@@ -118,6 +121,8 @@ test("validateOverrideRequest rejects malicious inputs without echoing raw input
     { kind: "已下市股票 (Delisted)", code: "2889", zh: "正常\u202E反向", en: "", source: "https://www.twse.com.tw/" },
     { kind: "已下市股票 (Delisted)", code: "2889", zh: "看 https://evil.com", en: "", source: "https://www.twse.com.tw/" },
     { kind: "已下市股票 (Delisted)", code: "2889", zh: "bad`tick", en: "", source: "https://www.twse.com.tw/" },
+    { kind: "已下市股票 (Delisted)", code: "2889", zh: "![img](https://evil.com/x.png)", en: "", source: "https://www.twse.com.tw/" },
+    { kind: "已下市股票 (Delisted)", code: "2889", zh: "hi @someone", en: "", source: "https://www.twse.com.tw/" },
     { kind: "已下市股票 (Delisted)", code: "2889", zh: "名稱", en: "", source: "https://evil.com/twse.com.tw" },
   ];
   for (const input of cases) {

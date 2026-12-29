@@ -70,7 +70,7 @@
 ## 補充已下市股票或 ETF 英文名稱
 
 - 點擊 GitHub 的 **Issues → New issue → 補充已下市股票或名稱**，填入代號、名稱與 `https://` 來源證明網址。
-- 腳本驗證格式通過後會自動建立 Pull Request，維護者確認來源並合併後即會自動重建 CSV／JSON。
+- 腳本驗證格式通過後會自動建立 Pull Request，維護者確認來源並合併後即會自動重建 CSV／JSON（注意：若送出者編輯 Issue，既有 PR 內容也會同步更新，合併前請重新確認 Files changed）。
 
 ## 本機執行與測試
 
@@ -153,7 +153,7 @@ Notes:
 ### Contributing Overrides
 
 - Open **Issues → New issue → Add delisted stock or name override** and provide the stock code, name, and an `https://` source URL.
-- Once format checks pass, GitHub Actions automatically opens a Pull Request updating `overrides.json`. Merging it triggers an automatic rebuild of `data/`.
+- Once format checks pass, GitHub Actions automatically opens a Pull Request updating `overrides.json`. Merging it triggers an automatic rebuild of `data/` (note: editing the issue updates the open PR, so always re-check Files changed before merging).
 
 ### Local Development
 

@@ -12,9 +12,9 @@ const FIELD_MAP = {
 };
 
 const FORMULA_PREFIX = /^[=+\-@\t\r]/;
-const CONTROL_OR_BIDI = /[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/;
+const ALLOWED_NAME_CHARS = /^[\p{Script=Han}A-Za-z0-9 .&*'()+%,/、＆-]+$/u;
 const HAS_URL = /(?:https?:\/\/|www\.)/i;
-const ALLOWED_SOURCE_DOMAINS = ["twse.com.tw", "tpex.org.tw", "tdcc.com.tw", "sitca.org.tw", "gov.tw"];
+const ALLOWED_SOURCE_DOMAINS = ["twse.com.tw", "tpex.org.tw", "tdcc.com.tw", "sitca.org.tw", "fsc.gov.tw"];
 const ACTIVE_MARKETS = new Set(["上市", "上櫃", "興櫃"]);
 
 export function isAllowedSourceUrl(rawUrl) {
@@ -25,6 +25,7 @@ export function isAllowedSourceUrl(rawUrl) {
     return null;
   }
   if (parsed.protocol !== "https:") return null;
+  if (parsed.username || parsed.password || parsed.port) return null;
   const host = parsed.hostname.toLowerCase();
   const allowed = ALLOWED_SOURCE_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
   return allowed ? parsed.href : null;
@@ -72,17 +73,14 @@ export function validateOverrideRequest(req, { activeStocks = new Map(), existin
   ]) {
     if (!value) continue;
     if (value.length > maxLen) errors.push(`${label} is too long (max ${maxLen} characters).`);
-    if (CONTROL_OR_BIDI.test(value) || value.includes("\n")) {
-      errors.push(`${label} must be a single line without control or invisible characters.`);
-    }
     if (FORMULA_PREFIX.test(value)) errors.push(`${label} must not start with =, +, -, or @.`);
     if (HAS_URL.test(value)) errors.push(`${label} must not contain a URL.`);
-    if (value.includes("`")) errors.push(`${label} must not contain backticks.`);
+    if (!ALLOWED_NAME_CHARS.test(value)) errors.push(`${label} contains unsupported characters.`);
   }
 
   const verifiedSource = isAllowedSourceUrl(source);
   if (!verifiedSource) {
-    errors.push("Source URL must be an https:// link on an official domain (twse.com.tw, tpex.org.tw, tdcc.com.tw, sitca.org.tw, or gov.tw).");
+    errors.push("Source URL must be an https:// link on an official domain (twse.com.tw, tpex.org.tw, tdcc.com.tw, sitca.org.tw, or fsc.gov.tw) without credentials or custom port.");
   }
 
   if (code && existingOverrides[code]) {
